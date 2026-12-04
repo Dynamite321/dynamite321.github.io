@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LogT: Logically Think with Images for Visual Search | NeurIPS 2026</title>
+  <meta name="description" content="LogT builds supervised training data that teaches vision-language models where to zoom and when to answer. Explore the method, results, checkpoints, and dataset.">
+  <meta name="theme-color" content="#ffffff" id="theme-color">
+  <link rel="canonical" href="https://dynamite321.github.io/logt/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="LogT: Logically Think with Images for Visual Search">
+  <meta property="og:description" content="An automated data engine for training visual search. Presented at NeurIPS 2026.">
+  <meta property="og:url" content="https://dynamite321.github.io/logt/">
+  <meta property="og:image" content="https://dynamite321.github.io/logt/assets/logt_overview.webp">
+  <meta property="og:image:alt" content="LogT generates visually grounded questions and plans the zoom actions needed to answer them.">
+  <meta name="twitter:card" content="summary_large_image">
+  <script src="../js/site.js"></script>
+  <script src="figures.js" defer></script>
+  <link rel="stylesheet" href="project.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to research</a>
+  <header class="mast">
+    <div class="wide mast-inner">
+      <a class="home" href="../index.html#publications">Yanjun Fu <span>/ Research</span></a>
+      <nav aria-label="On this page"><a href="#method">Method</a><a href="#results">Results</a><a href="#case-study">Case Study</a><a href="#citation">BibTeX</a></nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <header class="paper-header wide">
+      <p class="venue">NeurIPS 2026</p>
+      <h1><span>LogT</span>: Logically Think with Images for Visual Search</h1>
+      <p class="authors">
+        <span><a href="../index.html">Yanjun Fu</a><sup>1,2</sup>,</span>
+        <span>Quanzeng You<sup>1</sup>,</span> <span>Jiadong Guo<sup>1</sup>,</span>
+        <span>Yujie Lu<sup>1</sup>,</span> <span>Sai Charitha Akula<sup>1</sup>,</span>
+        <span>Haiping Wu<sup>1</sup>,</span> <span>Miao Liu<sup>1</sup>,</span>
+        <span>Sanghamitra Dutta<sup>2</sup>,</span> <span>Lu Yuan<sup>1</sup></span>
+      </p>
+      <p class="affiliations"><span><sup>1</sup> Meta Superintelligence Labs</span><span><sup>2</sup> University of Maryland, College Park</span></p>
+      <nav class="actions" aria-label="Paper and artifacts">
+        <a href="https://arxiv.org/pdf/2611.19200">Paper</a>
+        <a href="https://huggingface.co/collections/yanjunfu/logt">Models &amp; data</a>
+        <a href="https://huggingface.co/datasets/yanjunfu/LogT-SFT-Dataset">SFT dataset</a>
+      </nav>
+    </header>
+
+    <section class="band abstract" id="motivation" aria-labelledby="abstract-heading">
+      <div class="reading">
+        <h2 id="abstract-heading">Abstract</h2>
+        <p>
+          Thinking with images empowers vision-language models (VLMs) to use an external <span class="small-caps">Zoom-in</span> tool for fine-grained visual search.
+          Recent works employ supervised fine-tuning (SFT) and reinforcement learning (RL) with tool-specific designs to enable such capabilities.
+          However, achieving logical reasoning alongside accurate and efficient tool use remains a significant challenge.
+          To address this, we shift the focus away from increasing RL complexity and instead identify SFT data quality as a key bottleneck.
+          We then propose <span class="small-caps">LogT</span> (short for <strong>Log</strong>ically <strong>T</strong>hink with Images), a fully automated SFT data engine that explicitly enforces logic-chain-guided reasoning.
+          <span class="small-caps">LogT</span> generates an SFT dataset featuring challenging, visually grounded questions and structured tool-use traces with human-like logic.
+          We validate our approach by fine-tuning two base models, Qwen2.5-VL-7B and InternVL3.5-8B, on the dataset and evaluating them across seven benchmark test sets.
+          We show that <span class="small-caps">LogT</span>-SFT based on Qwen2.5-VL-7B outperforms the state-of-the-art trained with both SFT and RL, despite using 3.1× less data and &gt;120× fewer GPU hours.
+          Furthermore, applying a simple RL recipe without tool-specific design on <span class="small-caps">LogT</span>-SFT yields a model that surpasses prior methods with complex RL setups by a substantial 9.59-point margin.
+          In addition to strong performance gains, our model exhibits higher tool-use accuracy and efficiency, as well as more structured and logically consistent reasoning traces, directly validating the effectiveness of our approach.
+        </p>
+      </div>
+    </section>
+
+    <section class="wide section" id="method" aria-labelledby="method-heading">
+      <h2 id="method-heading">How LogT builds a training example</h2>
+      <p class="reading section-lead">Each of the 7.1k examples contains a question, its answer, and a record of how to find the visual evidence. Consider the question about a passenger’s backpack below. Generating a useful example requires identifying a small object and planning how someone could find it from the full image.</p>
+      <figure class="overview">
+        <a class="figure-link" href="assets/logt_overview.pdf" data-figure="The LogT data engine"><img src="assets/logt_overview.webp" width="2400" height="952" loading="lazy" alt="A generator proposes visual questions, a judge checks them against crops, and a selected logic chain guides the sequence of zooms used to answer."></a>
+        <figcaption><strong>The LogT data engine.</strong> The first stage establishes what to ask. The second records where to look and when to stop.</figcaption>
+      </figure>
+      <section class="method-panel" aria-labelledby="qa-synthesis">
+        <h3 id="qa-synthesis"><span><b>Key idea 1:</b> Object-Oriented QA Pair Synthesis</span></h3>
+        <figure>
+          <a class="figure-link" href="assets/object_oriented_qa_pair_synthesis.pdf" data-figure="Object-Oriented QA Pair Synthesis"><img src="assets/object_oriented_qa_pair_synthesis.webp" width="2400" height="886" loading="lazy" alt="In the station scene, the blue accessibility symbol occupies about 5.2% of the image. Context and close-up crops identify the black backpack worn by the person in a light brown jacket near the security gate."></a>
+          <figcaption>The context crop identifies which person the question refers to. The close-up reveals the color of the backpack, an object covering just <strong>0.4%</strong> of the image.</figcaption>
+        </figure>
+      </section>
+      <section class="method-panel" aria-labelledby="trace-synthesis">
+        <h3 id="trace-synthesis"><span><b>Key idea 2:</b> Logic Chain-Driven Reasoning Trace Synthesis</span></h3>
+        <figure>
+          <a class="figure-link" href="assets/logic_chain_reasoning_trace_synthesis.pdf" data-figure="Logic Chain-Driven Reasoning Trace Synthesis"><img src="assets/logic_chain_reasoning_trace_synthesis.webp" width="2400" height="831" loading="lazy" alt="Easy questions receive a direct answer. For the backpack question, the multi-hop logic chain locates the security gate, finds the person, and zooms in on their backpack."></a>
+          <figcaption>LogT uses <strong>direct answering</strong> when the base model succeeds on all eight attempts without tools. For harder questions, it selects <strong>multi-hop reasoning</strong> or <strong>exhaustive search</strong> to guide the zooms. Here, the gate leads to the person and then to the backpack.</figcaption>
+        </figure>
+      </section>
+    </section>
+
+    <section class="band" id="results" aria-labelledby="results-heading">
+      <div class="wide section">
+        <h2 id="results-heading">Experimental results</h2>
+        <p class="reading section-lead">We evaluate greedy pass@1 accuracy across V*, VisualProbe, HR-Bench, and MME-RealWorld-Lite. LogT-SFT improves on prior SFT models at matched data budgets. After 100 GRPO steps, LogT-RL also surpasses OpenAI o3 on all three VisualProbe splits.</p>
+        <div class="metrics" id="contributions">
+          <div><strong>+1.90 <small>pts</small></strong><p>LogT-SFT with 7.1k SFT examples <br>over Mini-o3-RL</p></div>
+          <div><strong>+9.59 <small>pts</small></strong><p>LogT-RL after adding off-the-shelf GRPO <br>over Mini-o3-RL</p></div>
+          <div><strong>&gt;120× <small>faster</small></strong><p>Training on 5.4k SFT examples <br>vs. Mini-o3-RL (GPU-hours)</p></div>
+        </div>
+        <h3 class="table-title" id="table-heading">Visual search accuracy (%)</h3>
+        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="table-heading">
+          <table>
+            <colgroup span="1"></colgroup><colgroup span="2"></colgroup><colgroup span="1"></colgroup><colgroup span="3"></colgroup><colgroup span="2"></colgroup><colgroup span="1"></colgroup><colgroup span="1"></colgroup>
+            <thead>
+              <tr><th rowspan="2" scope="col">Model</th><th colspan="2" scope="colgroup">Training examples</th><th rowspan="2" scope="col">V*</th><th colspan="3" scope="colgroup">VisualProbe</th><th colspan="2" scope="colgroup">HR-Bench</th><th rowspan="2" scope="col">MME-<br>RW-Lite</th><th rowspan="2" scope="col">Mean</th></tr>
+              <tr><th scope="col">SFT</th><th scope="col">RL</th><th scope="col">Easy</th><th scope="col">Medium</th><th scope="col">Hard</th><th scope="col">4K</th><th scope="col">8K</th></tr>
+            </thead>
+            <tbody>
+              <tr class="group"><th scope="rowgroup" colspan="11">Proprietary models</th></tr>
+              <tr><th scope="row">GPT-4o</th><td>—</td><td>—</td><td>66.00</td><td>47.50</td><td>15.40</td><td>11.20</td><td>59.00</td><td>55.50</td><td>46.40</td><td>43.00</td></tr>
+              <tr><th scope="row">o3</th><td>—</td><td>—</td><td>95.70</td><td>69.50</td><td>47.01</td><td>32.08</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+            </tbody>
+            <tbody>
+              <tr class="group"><th scope="rowgroup" colspan="11">Open Models w/o Tools</th></tr>
+              <tr><th scope="row">Qwen2.5-VL-7B</th><td>—</td><td>—</td><td>79.58</td><td>41.81</td><td>23.13</td><td>19.81</td><td>72.38</td><td>66.25</td><td>48.46</td><td>50.20</td></tr>
+              <tr><th scope="row">Qwen2.5-VL-72B</th><td>—</td><td>—</td><td>79.06</td><td>39.72</td><td>32.09</td><td>28.30</td><td>76.25</td><td>73.00</td><td>50.13</td><td>54.08</td></tr>
+            </tbody>
+            <tbody>
+              <tr class="group"><th scope="rowgroup" colspan="11">Open SFT Models with Tools</th></tr>
+              <tr><th scope="row">Pixel Reasoner-SFT</th><td>4k</td><td>0</td><td>74.87</td><td>49.65</td><td>18.66</td><td>20.75</td><td>64.75</td><td>59.88</td><td>47.06</td><td>47.95</td></tr>
+              <tr><th scope="row">Chain-of-Focus-SFT</th><td>5.4k</td><td>0</td><td>83.77</td><td>53.90</td><td>27.61</td><td>34.91</td><td>71.50</td><td>65.25</td><td>48.05</td><td>55.00</td></tr>
+              <tr><th scope="row">Mini-o3-SFT</th><td>7.3k</td><td>0</td><td>64.40</td><td>32.62</td><td>28.73</td><td>14.15</td><td>53.75</td><td>51.75</td><td>38.56</td><td>40.57</td></tr>
+              <tr class="logt-row"><th scope="row">LogT-SFT</th><td>4k</td><td>0</td><td>85.34</td><td>61.70</td><td>34.70</td><td>36.79</td><td>71.50</td><td>67.25</td><td>43.93</td><td>57.32</td></tr>
+              <tr class="logt-row"><th scope="row">LogT-SFT</th><td>5.4k</td><td>0</td><td>85.86</td><td>60.99</td><td>38.06</td><td>37.74</td><td>72.25</td><td>70.62</td><td>48.15</td><td>59.10</td></tr>
+              <tr class="logt-row"><th scope="row">LogT-SFT</th><td>7.1k</td><td>0</td><td>87.43</td><td>60.99</td><td>41.04</td><td>39.62</td><td>72.00</td><td>70.12</td><td>45.96</td><td>59.59</td></tr>
+            </tbody>
+            <tbody>
+              <tr class="group"><th scope="rowgroup" colspan="11">Open RL Models with Tools</th></tr>
+              <tr><th scope="row">Pixel Reasoner-RL</th><td>4k</td><td>7k</td><td>81.68</td><td>58.87</td><td>24.25</td><td>26.42</td><td>73.00</td><td>67.38</td><td>52.42</td><td>54.86</td></tr>
+              <tr><th scope="row">Chain-of-Focus-RL</th><td>5.4k</td><td>8.9k</td><td>83.25</td><td>55.32</td><td>28.36</td><td>36.79</td><td>72.50</td><td>65.88</td><td>48.83</td><td>55.85</td></tr>
+              <tr><th scope="row">DeepEyes-RL</th><td>0</td><td>47k</td><td>83.25</td><td>62.41</td><td>27.99</td><td>30.19</td><td>74.62</td><td>69.50</td><td>53.47</td><td>57.35</td></tr>
+              <tr><th scope="row">Li et al.</th><td>4k</td><td>7k</td><td>85.86</td><td>—</td><td>—</td><td>—</td><td>73.40</td><td>66.60</td><td>—</td><td>—</td></tr>
+              <tr><th scope="row">Mini-o3-RL</th><td>7.3k</td><td>9.7k</td><td>89.53</td><td>51.77</td><td>45.15</td><td>36.79</td><td>71.25</td><td>66.62</td><td>42.73</td><td>57.69</td></tr>
+              <tr class="logt-row"><th scope="row">LogT-RL</th><td>7.1k</td><td>6.4k</td><td>92.15</td><td>70.92</td><td>52.24</td><td>51.89</td><td>76.12</td><td>74.62</td><td>53.00</td><td>67.28</td></tr>
+              <tr class="logt-row delta-row"><th scope="row">Δ vs. SOTA</th><td>—</td><td>—</td><td>+2.62</td><td>+8.51</td><td>+7.09</td><td>+15.10</td><td>+1.50</td><td>+5.12</td><td class="decrease">−0.47</td><td>+9.59</td></tr>
+              <tr class="logt-row delta-row"><th scope="row">Δ vs. Base Model</th><td>—</td><td>—</td><td>+12.57</td><td>+29.11</td><td>+29.11</td><td>+32.08</td><td>+3.74</td><td>+8.37</td><td>+4.54</td><td>+17.08</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="table-note">Training counts are shown in thousands. A dash marks an unavailable or inapplicable value. The mean weights all seven test sets equally. The Δ rows show LogT-RL’s difference in percentage points from the best prior open-source RL result in each column (SOTA) and from Qwen2.5-VL-7B (Base Model).</p>
+        <p class="reading transfer">The data also transfers to another backbone. Fine-tuning InternVL3.5-8B on the same 7.1k examples raises mean accuracy from <strong>37.33% to 51.33%</strong>, with gains on all seven test sets.</p>
+      </div>
+    </section>
+
+    <section class="wide section analysis" aria-labelledby="analysis-heading">
+      <h2 id="analysis-heading">What changes about the search?</h2>
+      <div class="chart-grid">
+        <figure>
+          <a class="figure-link" href="assets/result_highlights.pdf" data-figure="Accuracy and training data"><img src="assets/result_highlights.svg" width="924" height="666" loading="lazy" alt="LogT-SFT exceeds Mini-o3-RL’s mean accuracy using roughly one-third as many training examples."></a>
+          <figcaption><h3>Training efficiency</h3>With 5.4k examples and 25.6 A100 GPU-hours, LogT-SFT reaches 59.10%. Mini-o3-RL uses 17k examples and more than 3,100 GPU-hours to reach 57.69%.</figcaption>
+        </figure>
+        <figure>
+          <a class="figure-link" href="assets/tool_efficiency.pdf" data-figure="Accuracy and tool use"><img src="assets/tool_efficiency.svg" width="917" height="670" loading="lazy" alt="LogT-SFT and LogT-RL sit above and to the left of Mini-o3-RL on a plot of accuracy versus zoom calls."></a>
+          <figcaption><h3>Fewer zooms per question</h3>Mini-o3-RL averages 4.3 calls per question across the seven test sets. It makes 2.7 times as many calls as LogT-SFT and 2.3 times as many as LogT-RL.</figcaption>
+        </figure>
+        <figure>
+          <a class="figure-link" href="assets/tool_accuracy.pdf" data-figure="Tool-call accuracy on V*"><img src="assets/tool_accuracy.svg" width="835" height="403" loading="lazy" alt="Tool-call accuracy on V* reaches 72.09% for LogT-SFT and 94.21% for LogT-RL."></a>
+          <figcaption><h3>More accurate crops</h3>For 94.21% of LogT-RL responses that require a tool on V*, at least one crop covers 80% or more of the annotated target box.</figcaption>
+        </figure>
+        <figure>
+          <a class="figure-link" href="assets/humaneval_breakdown.pdf" data-figure="Human preferences on V*"><img src="assets/humaneval_breakdown.svg" width="781" height="465" loading="lazy" alt="Three annotators prefer LogT-RL in 74, 50, and 53 of 100 cases, respectively."></a>
+          <figcaption><h3>Human preference</h3>Three annotators compared traces for 100 random V* questions, judging faithfulness, logic, and tool efficiency. They preferred LogT-RL in 59% of judgments and rated 14% as ties.</figcaption>
+        </figure>
+      </div>
+      <details class="ablations">
+        <summary>Training dynamics and data synthesis ablations</summary>
+        <div class="chart-grid">
+          <figure><a class="figure-link" href="assets/rl_validation_dynamics.pdf" data-figure="Validation accuracy during GRPO"><img src="assets/rl_validation_dynamics.svg" width="848" height="413" loading="lazy" alt="With the same RL data and training recipe, the LogT-SFT starting point achieves the highest validation accuracy."></a><figcaption><h3>The starting checkpoint matters</h3>With the RL data and recipe fixed, the run initialized from LogT-SFT starts ahead and retains the highest validation accuracy after 100 steps.</figcaption></figure>
+          <section aria-labelledby="synthesis-heading">
+            <h3 id="synthesis-heading">Smaller generators also work</h3>
+            <div class="table-scroll">
+              <table class="synthesis-table" aria-labelledby="synthesis-heading" aria-describedby="synthesis-note">
+                <thead>
+                  <tr><th scope="col">Synthesis models</th><th scope="col">Mean accuracy (%)</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Original<span>Qwen2.5-VL-72B, 106B vision-language model, GPT-OSS-120B</span></th><td>59.55</td></tr>
+                  <tr class="logt-row"><th scope="row">Smaller<span>Qwen3-VL-8B, Qwen2.5-VL-32B, GPT-OSS-20B</span></th><td>59.43</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="table-note" id="synthesis-note">Both configurations generated 4k examples for fine-tuning. Using data from the smaller generators reduced the fine-tuned model’s mean accuracy across V*, VisualProbe, and HR-Bench by 0.12 percentage points.</p>
+          </section>
+        </div>
+      </details>
+    </section>
+
+    <section class="wide section case-study" id="case-study" aria-labelledby="case-study-heading">
+      <h2 id="case-study-heading">Case Study</h2>
+      <div class="reading section-lead">
+        <h3 id="trace-question">What color is the tissue box?</h3>
+        <p>In this V* example, LogT-RL first zooms in on the truck’s front cabin, then on the tissue box behind the windshield. The second crop shows a white tissue protruding from a <strong>blue box</strong>. Mini-o3-RL also locates the box but answers white. Chain-of-Focus-RL answers blue after zooming in on the truck’s logo.</p>
+      </div>
+      <figure>
+        <a class="figure-link" href="assets/eval_trace_comparison.pdf" data-figure="Visual search traces for the tissue-box question"><img src="assets/eval_trace_comparison.webp" width="2400" height="2304" loading="lazy" alt="Six models’ zooms and answers for the same truck image. The LogT-RL trace at bottom right shows the cabin and then the blue tissue box. DeepEyes-RL zooms in on white papers, and Pixel Reasoner-RL inspects the truck’s side."></a>
+        <figcaption>The crops show the visual evidence each model used to answer. <a href="assets/eval_trace_comparison.pdf">Paper figure (PDF)</a> · <a href="assets/case_study.pdf">Presentation version (PDF)</a></figcaption>
+      </figure>
+    </section>
+
+    <section class="band" id="resources" aria-labelledby="resources-heading">
+      <div class="wide section resources">
+        <h2 id="resources-heading">Models and data</h2>
+        <p>The <a href="https://huggingface.co/collections/yanjunfu/logt">Hugging Face collection</a> includes both checkpoints, the supervised training data, and the project Space.</p>
+        <nav class="release-links" aria-label="Hugging Face releases">
+          <a href="https://huggingface.co/yanjunfu/LogT-SFT">LogT-SFT</a>
+          <a href="https://huggingface.co/yanjunfu/LogT-RL">LogT-RL</a>
+          <a href="https://huggingface.co/datasets/yanjunfu/LogT-SFT-Dataset">LogT-SFT-Dataset</a>
+          <a href="https://huggingface.co/spaces/yanjunfu/LogT">Project Space</a>
+        </nav>
+      </div>
+    </section>
+    <section class="wide section citation" id="citation" aria-labelledby="citation-heading">
+      <div class="citation-head"><h2 id="citation-heading">BibTeX</h2><a href="logt.bib" download>Download .bib</a></div>
+      <pre><code>@inproceedings{fu2026logt,
+  title     = {{LogT}: Logically Think with Images for Visual Search},
+  author    = {Fu, Yanjun and You, Quanzeng and Guo, Jiadong and Lu, Yujie and
+               Akula, Sai Charitha and Wu, Haiping and Liu, Miao and
+               Dutta, Sanghamitra and Yuan, Lu},
+  booktitle = {Advances in Neural Information Processing Systems},
+  year      = {2026}
+}</code></pre>
+    </section>
+  </main>
+  <footer class="wide">
+    <a href="../index.html#publications">Yanjun Fu · Research</a>
+    <span><a href="mailto:yanjunfu@umd.edu">yanjunfu@umd.edu</a> · <a href="mailto:qyou@meta.com">qyou@meta.com</a></span>
+    <button id="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" hidden>Dark mode</button>
+  </footer>
+  <dialog id="figure-viewer" aria-labelledby="figure-title">
+    <div class="viewer-bar">
+      <h2 id="figure-title">Figure</h2>
+      <a id="figure-pdf">Open original PDF</a>
+      <button type="button" id="figure-scale" aria-pressed="false">Actual size</button>
+      <form method="dialog"><button type="submit" autofocus>Close</button></form>
+    </div>
+    <div class="viewer-image" tabindex="0" role="region" aria-label="Enlarged figure"><img alt=""></div>
+  </dialog>
+</body>
+</html>

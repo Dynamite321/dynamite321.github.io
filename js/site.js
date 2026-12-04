@@ -42,6 +42,7 @@
     });
 
     // Leave these sections readable if JavaScript is disabled or fails to load.
+    if (!eduExpContent || !moreToggle) return;
     eduExpContent.hidden = true;
     moreToggle.hidden = false;
     moreToggle.addEventListener('click', () => {
@@ -73,12 +74,14 @@
     googleTag.src = 'https://www.googletagmanager.com/gtag/js?id=G-MYEXCN4JMP';
     document.head.appendChild(googleTag);
 
+    const mapContainer = document.getElementById('visitor-map');
+    if (!mapContainer) return;
     const visitorMap = document.createElement('script');
     visitorMap.async = true;
     // Use the site's original MapMyVisitors widget; clustrmaps.com is unavailable.
     visitorMap.id = 'mapmyvisitors';
     visitorMap.src = 'https://mapmyvisitors.com/map.js?d=kHzaAh7bBct_UfN7yHKWaig3FmPJMi3jUde_73JMElQ&cl=ffffff&w=a';
-    document.getElementById('visitor-map').appendChild(visitorMap);
+    mapContainer.appendChild(visitorMap);
   }
 
   window.addEventListener('load', () => {
